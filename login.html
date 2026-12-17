@@ -13,7 +13,7 @@
 <title>Login, Do4You</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div class="header-inner">
     <a class="brand" href="index.html"> Do4You</a>
     <button class="menu-btn" id="menuBtn" type="button">Menu</button>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   </div>
   <nav class="site-nav" id="siteNav">
     <a href="index.html">Home</a>
@@ -51,49 +52,39 @@
 
 <main class="page">
   <div class="page-head">
-    <div class="logo-card"></div>
     <p class="eyebrow">Login</p>
-    <h1>Log in to your role.</h1>
-    <p class="lead">Three roles, each with its own login. Top Admin creates tournaments and announces winners. Admin / Scorer scores matches live. Player registers and watches live scores.</p>
+    <h1>Sign in or apply to volunteer.</h1>
+    <p class="lead">Players and approved staff use Google sign-in. New Google accounts receive the Player role automatically.</p>
   </div>
 
   <div class="card">
     <div class="success-box hidden" id="loginStatus"></div>
-    <form id="loginForm">
-      <label for="loginName">Your name</label>
-      <input type="text" id="loginName" placeholder="Enter your name" autocomplete="name">
-
-      <label for="loginRole">Role</label>
-      <select id="loginRole">
-        <option value="">Pick your role</option>
-        <option value="top-admin">Top Admin</option>
-        <option value="scorer">Admin / Scorer</option>
-        <option value="player">Player</option>
-      </select>
-
-      <label for="loginCode">Code</label>
-      <input type="password" id="loginCode" placeholder="Enter your code" autocomplete="current-password">
-      <p class="help">Preview login. Any code works here. In the real app each role has its own account and code.</p>
-
-      <div class="btn-row">
-        <button class="btn" type="submit">Log in</button>
-      </div>
-      <div class="toast hidden" id="loginMsg"></div>
-    </form>
+    <h2>Player or Main Admin</h2>
+    <button class="btn btn-secondary" id="googleLoginBtn" type="button" disabled>Continue with Google</button>
+    <p class="help" id="googleAuthStatus">Google sign-in is unavailable until Firebase Auth is configured.</p>
+    <hr>
+    <h2>Volunteer Host</h2>
+    <p>Apply with the Google account you will use to sign in. After approval, the account service assigns the Volunteer Host role.</p>
+    <a class="btn btn-secondary disabled-link" id="volunteerFormLink" href="#" target="_blank" rel="noopener" aria-disabled="true">Open volunteer application</a>
+    <p class="help" id="volunteerFormStatus">The Main Admin must add the Google Form link in firebase-config.js.</p>
     <div class="btn-row">
-      <button class="btn btn-secondary" type="button" id="logoutBtn">Log out</button>
+      <button class="btn btn-secondary hidden" type="button" id="logoutBtn">Log out</button>
     </div>
   </div>
 
   <div class="card card-soft">
     <h3>What each role can do</h3>
-    <p><strong>Top Admin:</strong> creates tournaments, sets sport, teams, players, format and entry fee, assigns scorers, announces the winner.</p>
-    <p><strong>Admin / Scorer:</strong> stands at the court or ground and scores live. Plus 1 in badminton, ball by ball in cricket, goals in football.</p>
-    <p><strong>Player:</strong> registers, pays the entry fee, and watches live scores, fixtures and results on their phone. No scoring controls.</p>
+    <p><strong>Main Admin:</strong> creates one tournament and one match per sport, assigns volunteer hosts, and manages results.</p>
+    <p><strong>Volunteer Host:</strong> scores only the match assigned to their account.</p>
+    <p><strong>Player:</strong> joins a tournament and watches its fixture and score.</p>
   </div>
 </main>
 
-<footer>Scores, tournaments, fixtures, registrations and winners are saved on this device. Live sync across phones needs a Firebase project, see sync.js.</footer>
+<footer>Tournament data is stored in this browser. Cross-device live scoring needs Firebase setup.</footer>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-functions-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>

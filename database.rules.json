@@ -1,0 +1,46 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "tournaments": {
+      ".read": true,
+      ".write": "auth != null && auth.token.role === 'main-admin'"
+    },
+    "fixtures": {
+      ".read": true,
+      ".write": "auth != null && auth.token.role === 'main-admin'"
+    },
+    "winners": {
+      ".read": true,
+      ".write": "auth != null && auth.token.role === 'main-admin'"
+    },
+    "results": {
+      ".read": true,
+      ".write": "auth != null && auth.token.role === 'main-admin'"
+    },
+    "matchAssignments": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.role === 'main-admin')",
+        ".write": "auth != null && auth.token.role === 'main-admin'"
+      }
+    },
+    "playerData": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.role === 'main-admin')",
+        ".write": "auth != null && auth.uid === $uid && (auth.token.role === 'player' || auth.token.role === 'volunteer-host' || auth.token.role === 'main-admin')"
+      }
+    },
+    "volunteerApprovals": {
+      ".read": false,
+      ".write": false
+    },
+    "live": {
+      "$sport": {
+        "$matchId": {
+          ".read": true,
+          ".write": "auth != null && (auth.token.role === 'main-admin' || (auth.token.role === 'volunteer-host' && root.child('matchAssignments').child(auth.uid).child($matchId).val() === true))"
+        }
+      }
+    }
+  }
+}

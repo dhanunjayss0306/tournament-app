@@ -13,7 +13,7 @@
 <title>Badminton Tournaments, Do4You</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div class="header-inner">
     <a class="brand" href="index.html"> Do4You</a>
     <button class="menu-btn" id="menuBtn" type="button">Menu</button>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   </div>
   <nav class="site-nav" id="siteNav">
     <a href="index.html">Home</a>
@@ -51,65 +52,36 @@
 
 <main class="page" data-sport="badminton">
   <div class="card hidden" id="roleGate">
-    <h3>Top Admin only</h3>
-    <p>Only the Top Admin can see tournaments and create them. You are logged in as Admin / Scorer. Fixtures and live matches are yours to score.</p>
+    <h3>Main Admin only</h3>
+    <p>The Main Admin manages tournaments. Volunteer Hosts score only their assigned matches.</p>
     <div class="btn-row"><a class="btn" href="index.html">Go to Home</a></div>
   </div>
   <div class="page-head">
     <p class="eyebrow">Badminton</p>
     <h1>Tournaments.</h1>
-    <p class="lead">Badminton tournaments in Visakhapatnam.</p>
+    <p class="lead">Badminton tournaments created for this app.</p>
   </div>
 
   <div class="btn-row topadmin-only">
     <a class="btn" href="create-tournament.html">Create Tournament</a>
   </div>
 
-  <div class="row-item">
-    <div class="row-main">
-      <h3>AU Open Badminton 2026</h3>
-      <p>Badminton, Singles + Doubles, Knockout, 2 courts</p>
-      <p>6 Dec 2026, Andhra University Ground, Entry Rs 50, 16 of 24 spots filled</p>
-      <p>Tournament ID: <strong>AU26-BDM-01</strong>. Players join with this ID.</p>
-    </div>
-    <span class="tag tag-open">REGISTRATIONS OPEN</span>
+  <div class="btn-row player-only">
+    <a class="btn btn-secondary" href="join-tournament.html">Join with a Tournament ID</a>
   </div>
-  <div class="btn-row">
-    <a class="btn" href="#register-badminton">Register, Rs 50</a>
-    <a class="btn btn-secondary" href="join-tournament.html">Join with Tournament ID</a>
-    <a class="btn btn-secondary" href="badminton-live.html">View live match</a>
-  </div>
-
   <div class="success-box hidden" id="tournamentWinner"></div>
-
-  <div class="card" id="register-badminton">
-    <h3>Register for AU Open Badminton 2026</h3>
-    <div class="reg-list" id="exampleRegList"></div>
-    <form class="reg-form" data-tournament="AU Open Badminton 2026" data-sport="badminton">
-      <label>Your name</label>
-      <input type="text" class="reg-name" placeholder="Enter your name">
-      <label>Entry fee, Rs 50</label>
-      <div class="radio-row">
-        <label class="radio-pill"><input type="radio" name="pay" value="Cash at venue" checked> Cash at venue</label>
-        <label class="radio-pill"><input type="radio" name="pay" value="UPI"> UPI</label>
-      </div>
-      <p class="help">UPI payment is kept ready here. UPI details will come later, no payment is taken in this app. Pay cash at the venue for now.</p>
-      <div class="btn-row"><button class="btn" type="submit">Register</button></div>
-      <p class="toast hidden reg-msg"></p>
-    </form>
-  </div>
-
-  <div id="exampleTeams"></div>
-
   <div id="savedTournaments" class="hidden"></div>
-
-  <div class="empty">
-    <strong>No more tournaments yet.</strong>
-    More tournaments will appear here. The Top Admin adds them.
+  <div class="empty" id="emptyTournaments">
+    <strong>No tournament created yet.</strong>
+    A Main Admin can create one tournament and one match for this sport.
   </div>
 </main>
 
-<footer>Scores, tournaments, fixtures, registrations and winners are saved on this device. Live sync across phones needs a Firebase project, see sync.js.</footer>
+<footer>Tournament data is stored in this browser. Cross-device live scoring needs Firebase setup.</footer>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-functions-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>

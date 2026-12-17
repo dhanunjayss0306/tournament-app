@@ -13,7 +13,7 @@
 <title>Cricket Fixtures, Do4You</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div class="header-inner">
     <a class="brand" href="index.html"> Do4You</a>
     <button class="menu-btn" id="menuBtn" type="button">Menu</button>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   </div>
   <nav class="site-nav" id="siteNav">
     <a href="index.html">Home</a>
@@ -52,34 +53,23 @@
 <main class="page" data-sport="cricket">
   <div class="page-head">
     <p class="eyebrow">Cricket</p>
-    <h1>Fixtures, AU Ground.</h1>
-    <p class="lead">Vizag T20 Cup, 8 teams, 10 overs.</p>
+    <h1>Fixtures.</h1>
+    <p class="lead">One upcoming match. It becomes live when a scorer records the first play.</p>
   </div>
-
-  <a class="row-item row-link" href="cricket-live.html" data-sport="cricket" data-match-id="cr-example" data-match-code="2233">
-    <div class="row-time">LIVE</div>
-    <div class="row-main">
-      <h3>AU Warriors vs Beach Road Blasters</h3>
-      <p>Vizag T20 Cup, AU Ground</p>
-      <p>Match code: <strong>2233</strong>. The scorer enters this code on the live match page to score.</p>
-    </div>
-    <span class="tag tag-live">LIVE</span>
-  </a>
-  <div class="btn-row">
-    <a class="btn" href="cricket-live.html">View scorecard</a>
-  </div>
-  <p class="meta">Tap a fixture to open its live match. Scoring needs the match code shown on the fixture.</p>
   <p class="meta hidden" id="fixtureWinner"></p>
-
   <div id="generatedFixtures"></div>
-
-  <div class="empty">
-    <strong>No more fixtures yet.</strong>
-    More fixtures will appear here. The Top Admin adds them.
+  <div class="empty" id="emptyFixtures">
+    <strong>No match scheduled yet.</strong>
+    A Main Admin can create one tournament and one match for this sport.
+    <p><a href="create-tournament.html">Create a tournament</a></p>
   </div>
 </main>
 
-<footer>Scores, tournaments, fixtures, registrations and winners are saved on this device. Live sync across phones needs a Firebase project, see sync.js.</footer>
+<footer>Tournament data is stored in this browser. Cross-device live scoring needs Firebase setup.</footer>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-functions-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>

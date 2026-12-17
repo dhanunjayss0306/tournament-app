@@ -13,7 +13,7 @@
 <title>Badminton Live, Do4You</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div class="header-inner">
     <a class="brand" href="index.html"> Do4You</a>
     <button class="menu-btn" id="menuBtn" type="button">Menu</button>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   </div>
   <nav class="site-nav" id="siteNav">
     <a href="index.html">Home</a>
@@ -51,14 +52,15 @@
 
 <main class="page">
   <div class="page-head">
-    <p class="eyebrow"><span class="dot"></span>Live, Court 1</p>
-    <h1 id="bmMatchTitle">Men's Singles, Semi-final, Court 1</h1>
-    <p class="meta">AU Open Badminton 2026, Best of 3 games, Rally scoring to 21</p>
+    <p class="eyebrow" id="bmMatchStatus">Upcoming</p>
+    <h1 id="bmMatchTitle">Match not started</h1>
+    <p class="meta" id="bmMatchContext">Create a tournament to schedule the first match.</p>
   </div>
+  <p class="note" id="bmMatchPending">No match is scheduled yet. <a href="create-tournament.html">Create a tournament</a> to add one.</p>
 
   <div class="card code-box scorer-only" id="bmCodeBox">
     <h3>Score this match</h3>
-    <p class="meta code-shown">Match code: <strong id="bmCodeShown">1122</strong>. The code is also on the fixtures page. Enter it below to unlock scoring.</p>
+    <p class="meta code-shown">Match code: <strong id="bmCodeShown"></strong>. Enter the code shown on the fixture to unlock scoring.</p>
     <label for="bmCodeInput">Match code</label>
     <input type="text" id="bmCodeInput" inputmode="numeric" placeholder="Enter the 4-digit code" autocomplete="off">
     <div class="btn-row"><button type="button" class="btn" id="bmCodeBtn">Unlock scoring</button></div>
@@ -92,14 +94,14 @@
 
   <div class="scoreboard">
     <div class="player-card serving" id="bmCardA">
-      <div class="player-name" id="bmNameA">Arjun Varma</div>
+      <div class="player-name" id="bmNameA">Side A</div>
       <div class="player-score" id="bmScoreA">0</div>
       <div class="player-sub" id="bmGamesA">Games won: 0</div>
       <div class="serve-tag" id="bmServeA">SERVING</div>
     </div>
     <div class="vs">VS</div>
     <div class="player-card" id="bmCardB">
-      <div class="player-name" id="bmNameB">Rohit Kumar</div>
+      <div class="player-name" id="bmNameB">Side B</div>
       <div class="player-score" id="bmScoreB">0</div>
       <div class="player-sub" id="bmGamesB">Games won: 0</div>
       <div class="serve-tag" id="bmServeB" style="visibility:hidden">SERVING</div>
@@ -111,17 +113,17 @@
   <div class="success-box hidden" id="bmWinnerBanner"></div>
 
   <div class="btn-row scorer-only">
-    <button type="button" class="btn" id="bmPlusA">+1 Arjun</button>
-    <button type="button" class="btn" id="bmPlusB">+1 Rohit</button>
+    <button type="button" class="btn" id="bmPlusA">+1 Side A</button>
+    <button type="button" class="btn" id="bmPlusB">+1 Side B</button>
   </div>
   <div class="btn-row scorer-only">
     <button type="button" class="btn btn-secondary" id="bmUndo">Undo last point</button>
     <button type="button" class="btn btn-secondary" id="bmFinish">Finish match</button>
   </div>
-  <p class="note hidden" id="watchNote">You are watching as a Player. Log in as Admin / Scorer to score this match.</p>
+  <p class="note hidden" id="watchNote">Players can watch. Only the Main Admin or an assigned Volunteer Host can score.</p>
 
   <div class="card topadmin-only hidden" id="bmAnnounce">
-    <h3>Announce the winner, Top Admin only</h3>
+    <h3>Announce the winner, Main Admin only</h3>
     <p class="meta">Shown after the match is finished. The winner shows on this match page, the fixtures page and the tournament page.</p>
     <label for="bmWinnerSelect">Winner</label>
     <select id="bmWinnerSelect"></select>
@@ -201,7 +203,11 @@
   </div>
 </main>
 
-<footer>Scores, tournaments, fixtures, registrations and winners are saved on this device. Live sync across phones needs a Firebase project, see sync.js.</footer>
+<footer>Tournament data is stored in this browser. Cross-device live scoring needs Firebase setup.</footer>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-functions-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>

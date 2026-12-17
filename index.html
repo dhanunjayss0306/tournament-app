@@ -13,7 +13,7 @@
 <title>Home, Do4You</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div class="header-inner">
     <a class="brand" href="index.html"> Do4You</a>
     <button class="menu-btn" id="menuBtn" type="button">Menu</button>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   </div>
   <nav class="site-nav" id="siteNav">
     <a href="index.html" class="active">Home</a>
@@ -51,30 +52,26 @@
 
 <main class="page">
   <div class="page-head">
-    <p class="eyebrow">Visakhapatnam</p>
-    <h1>Local tournaments in Visakhapatnam, scored live.</h1>
-    <p class="lead">Badminton, cricket and football, run from one app. The scorer taps on their phone and every spectator's screen updates at once.</p>
-    <div class="btn-row hero-actions"><a class="btn" href="join-tournament.html">Join tournament</a><a class="btn btn-secondary" href="badminton-fixtures.html">View live fixtures</a></div>
-    <div class="chip-row">
-      <span class="chip">Andhra University Ground, Vizag</span>
-      <span class="chip">Entry Rs 50 to Rs 100</span>
-    </div>
+    <p class="eyebrow">Do4You tournaments</p>
+    <h1>Set up a match. Keep everyone in sync.</h1>
+    <p class="lead">Create one tournament and one upcoming match for badminton, cricket or football. Scores stay at zero until a scorer starts play.</p>
+    <div class="btn-row hero-actions"><a class="btn" href="join-tournament.html">Join tournament</a><a class="btn btn-secondary" href="badminton-fixtures.html">Browse fixtures</a></div>
   </div>
 
   <div class="sport-grid">
     <a class="sport-card" href="badminton-fixtures.html">
       <h3>Badminton</h3>
-      <p>Live court and service box</p>
+      <p>One scheduled match at a time</p>
       <span class="go">View fixtures</span>
     </a>
     <a class="sport-card" href="cricket-fixtures.html">
       <h3>Cricket</h3>
-      <p>Cricbuzz-style scorecard</p>
+      <p>Ball-by-ball scoring</p>
       <span class="go">View fixtures</span>
     </a>
     <a class="sport-card" href="football-fixtures.html">
       <h3>Football</h3>
-      <p>Google-style live score</p>
+      <p>Live match timeline</p>
       <span class="go">View fixtures</span>
     </a>
   </div>
@@ -98,23 +95,13 @@
   </div>
 
   <div id="homeTournaments"></div>
-
-  <h2>Tournaments</h2>
-  <div class="row-item">
-    <div class="row-main">
-      <h3>AU Open Badminton 2026</h3>
-      <p>Badminton, Singles + Doubles, Knockout, 2 courts</p>
-      <p>6 Dec 2026, Andhra University Ground, Entry Rs 50, 16 of 24 spots filled</p>
-    </div>
-    <span class="tag tag-open">REGISTRATIONS OPEN</span>
-  </div>
-  <div class="btn-row">
-    <a class="btn" href="badminton-tournaments.html">Register, Rs 50</a>
-    <a class="btn btn-secondary" href="badminton-fixtures.html">View fixtures</a>
-  </div>
 </main>
 
-<footer>Scores, tournaments, fixtures, registrations and winners are saved on this device. Live sync across phones needs a Firebase project, see sync.js.</footer>
+<footer>Tournament data is stored in this browser. Cross-device live scoring needs Firebase setup.</footer>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-functions-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>

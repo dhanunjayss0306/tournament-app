@@ -1,8 +1,6 @@
 /* Do4You, shared logic. Plain JS, no framework, no build step.
-   Data rule: only ONE example per sport (one match, one tournament).
-   Everything the Top Admin, scorer or player adds is saved in the browser
-   (localStorage, keys starting with "ta_") and survives a reload. Live sync
-   across phones is prepared in sync.js and needs a Firebase project later.
+   A clean install starts with no tournaments or matches. Each sport accepts
+   one real tournament and one real, not-yet-started fixture.
 */
 
 (function () {
@@ -21,7 +19,90 @@
       try { window.TASync.push(key, value); } catch (err) { /* sync is optional */ }
     }
   }
+  function cleanOldDemoData() {
+    if (localStorage.getItem('ta_clean_start_v2')) return;
+    var demoCodes = ['AU26-BDM-01', 'AU26-CRI-01', 'AU26-FTB-01'];
+    var demoNames = ['AU Open Badminton 2026', 'Vizag T20 Cup', 'Vizag 5-a-side League'];
+    var removedFixtureIds = [];
+    ['ta_tournaments', 'ta_fixtures', 'ta_joins', 'ta_teams', 'ta_registrations'].forEach(function (key) {
+      var records = loadJSON(key, []);
+      if (!Array.isArray(records)) return;
+      var filtered = records.filter(function (record) {
+        if (!record) return false;
+        var id = String(record.id || record.matchId || '');
+        var code = String(record.code || '').toUpperCase();
+        var name = String(record.name || record.tournament || '');
+        return !/^(bm|cr|fb)-example$/.test(id) && demoCodes.indexOf(code) === -1 && demoNames.indexOf(name) === -1;
+      });
+      if (key === 'ta_tournaments') {
+        var usedSports = {};
+        filtered = filtered.filter(function (tournament) {
+          var sport = String(tournament.sport || '');
+          if (!sport || usedSports[sport]) return false;
+          usedSports[sport] = true;
+          return true;
+        });
+      } else if (key === 'ta_fixtures') {
+        var tournaments = loadJSON('ta_tournaments', []);
+        var tournamentIds = {};
+        tournaments.forEach(function (tournament) { if (tournament && tournament.id) tournamentIds[tournament.id] = true; });
+        var usedSports = {};
+        filtered = filtered.filter(function (fixture) {
+          if (fixture.tournamentId && !tournamentIds[fixture.tournamentId]) return false;
+          var sport = String(fixture.sport || '');
+          if (!sport || usedSports[sport]) return false;
+          usedSports[sport] = true;
+          return true;
+        });
+        records.forEach(function (fixture) {
+          if (fixture && fixture.id && filtered.indexOf(fixture) === -1) removedFixtureIds.push(String(fixture.id));
+        });
+      }
+      if (filtered.length !== records.length) saveJSON(key, filtered);
+    });
+    removedFixtureIds.forEach(function (id) {
+      ['badminton', 'cricket', 'football'].forEach(function (sport) {
+        var currentKey = 'ta_current_match_' + sport;
+        var unlockKey = 'ta_unlock_' + sport;
+        [currentKey, unlockKey].forEach(function (key) {
+          var value = loadJSON(key, null);
+          if (value && String(value.id || '') === id) localStorage.removeItem(key);
+        });
+      });
+      var encoded = encodeURIComponent(id);
+      ['ta_bm_' + encoded + '_singles', 'ta_bm_' + encoded + '_doubles', 'ta_cr_' + encoded,
+        'ta_fb_' + encoded, 'ta_match_status_' + encoded].forEach(function (key) { localStorage.removeItem(key); });
+    });
+    ['ta_bm', 'ta_bm_singles', 'ta_bm_doubles', 'ta_cr', 'ta_fb',
+      'ta_role', 'ta_name', 'ta_assigned_match_ids'].forEach(function (key) { localStorage.removeItem(key); });
+    ['badminton', 'cricket', 'football'].forEach(function (sport) {
+      var currentKey = 'ta_current_match_' + sport;
+      var unlockKey = 'ta_unlock_' + sport;
+      [currentKey, unlockKey].forEach(function (key) {
+        var value = loadJSON(key, null);
+        if (value && /^(bm|cr|fb)-example$/.test(String(value.id || ''))) localStorage.removeItem(key);
+      });
+    });
+    ['ta_winners', 'ta_results'].forEach(function (key) {
+      var records = loadJSON(key, key === 'ta_winners' ? {} : []);
+      if (Array.isArray(records)) {
+        saveJSON(key, records.filter(function (record) { return record && !/^(bm|cr|fb)-example$/.test(String(record.matchId || '')); }));
+      } else if (records && typeof records === 'object') {
+        ['bm-example', 'cr-example', 'fb-example'].forEach(function (id) { delete records[id]; });
+        saveJSON(key, records);
+      }
+    });
+    localStorage.setItem('ta_clean_start_v2', '1');
+  }
+  cleanOldDemoData();
   function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+  function cleanHistory(history) {
+    if (!Array.isArray(history)) return [];
+    return history.filter(function (snapshot) { return snapshot && typeof snapshot === 'object'; }).map(function (snapshot) {
+      snapshot.history = [];
+      return snapshot;
+    });
+  }
   /* Score animation: restart a short pop on a changed number. */
   function bump(el, cls) {
     if (!el) return;
@@ -36,23 +117,69 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /* ---------- Light and dark themes ---------- */
+  function applyTheme(theme, persist) {
+    theme = theme === 'dark' ? 'dark' : 'light';
+    if (document.documentElement) document.documentElement.setAttribute('data-theme', theme);
+    var toggle = document.getElementById('themeToggle');
+    if (toggle) {
+      toggle.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+      toggle.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+    }
+    var themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute('content', theme === 'dark' ? '#07111F' : '#F3F7FB');
+    if (persist) localStorage.setItem('ta_theme', theme);
+  }
+  var storedTheme = localStorage.getItem('ta_theme');
+  var systemPrefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  applyTheme(storedTheme || (systemPrefersDark ? 'dark' : 'light'), false);
+  var themeToggle = document.getElementById('themeToggle');
+  if (themeToggle) themeToggle.addEventListener('click', function () {
+    var activeTheme = document.documentElement ? document.documentElement.getAttribute('data-theme') : storedTheme;
+    applyTheme(activeTheme === 'dark' ? 'light' : 'dark', true);
+  });
+
   /* ---------- Match access code ---------- */
-  /* Every match has a short code. Scoring is locked until the code is entered.
-     The example match of each sport has a fixed simple code, shown on the
-     fixture and on the live page. Created matches get a random 4-digit code. */
-  var MATCH_CODES = {
-    badminton: { id: 'bm-example', code: '1122' },
-    cricket: { id: 'cr-example', code: '2233' },
-    football: { id: 'fb-example', code: '3344' }
-  };
+  /* Match codes are generated only for real fixtures created by the admin. */
   function currentMatch(sport) {
     var saved = loadJSON('ta_current_match_' + sport, null);
-    if (saved && saved.id && saved.code) return saved;
-    return MATCH_CODES[sport];
+    var fixtures = loadJSON('ta_fixtures', []);
+    if (saved && saved.id && saved.code) {
+      for (var s = 0; s < fixtures.length; s++) if (fixtures[s] && fixtures[s].id === saved.id) return fixtures[s];
+      return saved;
+    }
+    for (var i = 0; i < fixtures.length; i++) {
+      if (fixtures[i] && fixtures[i].sport === sport) return fixtures[i];
+    }
+    return null;
   }
   function setCurrentMatch(sport, id, code) {
+    var fixtures = loadJSON('ta_fixtures', []);
+    for (var i = 0; i < fixtures.length; i++) {
+      if (fixtures[i] && fixtures[i].id === id && fixtures[i].sport === sport) {
+        saveJSON('ta_current_match_' + sport, fixtures[i]);
+        return;
+      }
+    }
     saveJSON('ta_current_match_' + sport, { id: id, code: code });
   }
+  function setFixtureStatus(matchId, status) {
+    var fixtures = loadJSON('ta_fixtures', []);
+    var updated = false;
+    fixtures.forEach(function (fixture) {
+      if (fixture && fixture.id === matchId) {
+        fixture.status = status;
+        fixture.started = status === 'live' || status === 'finished';
+        updated = true;
+      }
+    });
+    if (updated) {
+      localStorage.setItem('ta_fixtures', JSON.stringify(fixtures));
+      saveJSON('ta_match_status_' + matchId, status);
+    }
+  }
+  function markMatchStarted(matchId) { setFixtureStatus(matchId, 'live'); }
+  function markMatchFinished(matchId) { setFixtureStatus(matchId, 'finished'); }
   function isMatchUnlocked(sport, matchId) {
     var u = loadJSON('ta_unlock_' + sport, null);
     return !!(u && u.id === matchId);
@@ -72,6 +199,15 @@
     var box = document.getElementById(prefix + 'CodeBox');
     if (!box) return;
     var match = currentMatch(sport);
+    var pending = document.getElementById(prefix + 'MatchPending');
+    if (!match) {
+      box.classList.add('hidden');
+      if (pending) pending.classList.remove('hidden');
+      var noMatchControls = document.querySelectorAll('.scorer-only');
+      for (var nm = 0; nm < noMatchControls.length; nm++) noMatchControls[nm].classList.add('hidden');
+      return;
+    }
+    if (pending) pending.classList.add('hidden');
     var shown = document.getElementById(prefix + 'CodeShown');
     if (shown) shown.textContent = match.code;
     var controls = document.querySelectorAll('.scorer-only');
@@ -84,7 +220,7 @@
       box.classList.toggle('hidden', !locked);
       if (unlockedNote) unlockedNote.classList.toggle('hidden', locked);
     }
-    if (isPlayer()) {
+    if (isPlayer() || !window.TAAuth.canScore(window.TAAuth.getProfile(), match.id)) {
       box.classList.add('hidden');
       for (var j = 0; j < controls.length; j++) {
         if (controls[j] !== box) controls[j].classList.add('hidden');
@@ -149,18 +285,134 @@
     });
   }
 
-  /* ---------- Roles: set only by logging in on login.html ---------- */
-  function getRole() { return localStorage.getItem('ta_role') || ''; }
-  function getUserName() { return localStorage.getItem('ta_name') || ''; }
+  /* ---------- Auth profile and Google sign-in structure ---------- */
+  window.TAAuth = (function () {
+    var roleAliases = {
+      'top-admin': 'main-admin',
+      'scorer': 'volunteer-host',
+      'main-admin': 'main-admin',
+      'volunteer-host': 'volunteer-host',
+      'player': 'player'
+    };
+    function normalizeRole(role) { return roleAliases[String(role || '')] || ''; }
+    function profileFromClaims(user, claims, assignedMatchIds) {
+      claims = claims || {};
+      return {
+        uid: user && user.uid ? String(user.uid) : '',
+        email: user && user.email ? String(user.email) : '',
+        displayName: user && user.displayName ? String(user.displayName) : '',
+        provider: 'google',
+        role: normalizeRole(claims.role),
+        assignedMatchIds: Array.isArray(assignedMatchIds) ? assignedMatchIds.map(String) : [],
+        preview: false
+      };
+    }
+    function loadAssignedMatchIds(uid) {
+      if (!window.firebase || typeof window.firebase.database !== 'function') return Promise.resolve([]);
+      return window.firebase.database().ref('matchAssignments/' + uid).once('value').then(function (snapshot) {
+        var assigned = snapshot.val() || {};
+        if (Array.isArray(assigned)) return assigned.filter(Boolean).map(String);
+        return Object.keys(assigned).filter(function (matchId) { return assigned[matchId] === true; });
+      });
+    }
+    function getProfile() {
+      try {
+        var saved = JSON.parse(localStorage.getItem('ta_auth_profile') || 'null');
+        if (saved && normalizeRole(saved.role)) {
+          saved.role = normalizeRole(saved.role);
+          saved.assignedMatchIds = Array.isArray(saved.assignedMatchIds) ? saved.assignedMatchIds.map(String) : [];
+          return saved;
+        }
+      } catch (err) { /* ignore an invalid cached profile */ }
+      return null;
+    }
+    function canScore(profile, matchId) {
+      if (!profile || !matchId) return false;
+      var role = normalizeRole(profile.role);
+      if (role === 'main-admin') return true;
+      return role === 'volunteer-host' && Array.isArray(profile.assignedMatchIds) &&
+        profile.assignedMatchIds.map(String).indexOf(String(matchId)) !== -1;
+    }
+    function googleAvailable() {
+      return !!(window.TA_FIREBASE_CONFIG && window.firebase && typeof window.firebase.auth === 'function' &&
+        window.firebase.auth.GoogleAuthProvider);
+    }
+    function initializeFirebase() {
+      var firebase = window.firebase;
+      if (!window.TA_FIREBASE_CONFIG || !firebase || typeof firebase.initializeApp !== 'function') return false;
+      if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(window.TA_FIREBASE_CONFIG);
+      return true;
+    }
+    function signInWithGoogle() {
+      if (!window.TA_FIREBASE_CONFIG || !window.firebase || typeof window.firebase.auth !== 'function' ||
+          !window.firebase.auth.GoogleAuthProvider) {
+        return Promise.reject(new Error('Google sign-in needs Firebase Auth SDK and project configuration.'));
+      }
+      var firebase = window.firebase;
+      if (!initializeFirebase()) return Promise.reject(new Error('Firebase could not be initialized.'));
+      var auth = firebase.auth();
+      return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(function (result) {
+        var user = result.user;
+        return user.getIdTokenResult(true).then(function (token) {
+          if (normalizeRole(token.claims && token.claims.role)) return token;
+          if (!firebase.functions || typeof firebase.functions !== 'function') {
+            throw new Error('Account setup is incomplete. Ask the administrator to deploy the account functions.');
+          }
+          return firebase.app().functions('asia-south1').httpsCallable('ensureCurrentUserRole')({}).then(function () {
+            return user.getIdToken(true).then(function () { return user.getIdTokenResult(true); });
+          });
+        }).then(function (token) {
+          var profile = profileFromClaims(user, token.claims, []);
+          if (!profile.uid || !profile.role) throw new Error('This Google account has no approved Do4You role.');
+          var assignments = profile.role === 'volunteer-host' ? loadAssignedMatchIds(profile.uid) : Promise.resolve([]);
+          return assignments.then(function (matchIds) {
+            profile.assignedMatchIds = matchIds;
+            localStorage.removeItem('ta_role');
+            localStorage.removeItem('ta_name');
+            localStorage.removeItem('ta_assigned_match_ids');
+            localStorage.setItem('ta_auth_profile', JSON.stringify(profile));
+            return profile;
+          });
+        }).catch(function (err) {
+          return auth.signOut().then(function () { throw err; });
+        });
+      });
+    }
+    function signOut() {
+      localStorage.removeItem('ta_auth_profile');
+      localStorage.removeItem('ta_role');
+      localStorage.removeItem('ta_name');
+      localStorage.removeItem('ta_assigned_match_ids');
+      if (initializeFirebase() && typeof window.firebase.auth === 'function') return window.firebase.auth().signOut();
+      return Promise.resolve();
+    }
+    initializeFirebase();
+    return {
+      normalizeRole: normalizeRole,
+      profileFromClaims: profileFromClaims,
+      getProfile: getProfile,
+      canScore: canScore,
+      googleAvailable: googleAvailable,
+      signInWithGoogle: signInWithGoogle,
+      signOut: signOut
+    };
+  })();
+
+  /* ---------- Roles ---------- */
+  function getRole() { var profile = window.TAAuth.getProfile(); return profile ? profile.role : ''; }
+  function getUserName() { var profile = window.TAAuth.getProfile(); return profile ? profile.displayName : ''; }
   function roleLabel(role) {
-    if (role === 'top-admin') return 'Top Admin';
-    if (role === 'scorer') return 'Admin / Scorer';
+    if (role === 'main-admin' || role === 'top-admin') return 'Main Admin';
+    if (role === 'volunteer-host' || role === 'scorer') return 'Volunteer Host';
     if (role === 'player') return 'Player';
     return '';
   }
-  function isTopAdmin() { return getRole() === 'top-admin'; }
-  function isScorer() { return getRole() === 'scorer'; }
+  function isTopAdmin() { return getRole() === 'main-admin' || getRole() === 'top-admin'; }
+  function isScorer() { return getRole() === 'volunteer-host' || getRole() === 'scorer'; }
   function isPlayer() { return getRole() === 'player'; }
+  function canScore(sport, matchId) {
+    return window.TAAuth.canScore(window.TAAuth.getProfile(), matchId) && isMatchUnlocked(sport, matchId);
+  }
 
   var navUser = document.getElementById('navUser');
   var navUserText = document.getElementById('navUserText');
@@ -172,9 +424,7 @@
   }
   if (navLogout) {
     navLogout.addEventListener('click', function () {
-      localStorage.removeItem('ta_role');
-      localStorage.removeItem('ta_name');
-      window.location.reload();
+      window.TAAuth.signOut().then(function () { window.location.reload(); });
     });
   }
   /* Player watches only: no scoring controls anywhere. */
@@ -184,12 +434,12 @@
     var watchNote = document.getElementById('watchNote');
     if (watchNote) watchNote.classList.remove('hidden');
   }
-  /* Winner announcement is Top Admin only, on every page. */
+  /* Winner announcement is Main Admin only, on every page. */
   if (!isTopAdmin()) {
     var adminEls = document.querySelectorAll('.topadmin-only');
     for (var j = 0; j < adminEls.length; j++) adminEls[j].classList.add('hidden');
   }
-  /* Navigation by role. Moderator: no Tournaments, no Create Tournament.
+  /* Navigation by role. Volunteer Host: no Tournaments, no Create Tournament.
      Player: no Create Tournament. Join and My Team links are for players only. */
   if (isScorer()) {
     var navT = document.querySelectorAll('.nav-tournaments');
@@ -208,7 +458,7 @@
     var pOnly = document.querySelectorAll('.player-only');
     for (var po = 0; po < pOnly.length; po++) pOnly[po].classList.remove('hidden');
   }
-  /* Moderator gate on the tournaments pages: show the Top Admin only note, hide the rest. */
+  /* Volunteer Host gate on the tournaments pages: show the role note, hide admin controls. */
   if (isScorer()) {
     var gate = document.getElementById('roleGate');
     if (gate) {
@@ -222,7 +472,7 @@
     }
   }
 
-  /* ---------- Winners (announced by the Top Admin) ---------- */
+  /* ---------- Winners (announced by the Main Admin) ---------- */
   /* Stored as { matchId: { sport, winner, tournament, at } } in ta_winners. */
   function getWinners() { return loadJSON('ta_winners', {}); }
   function announceWinner(matchId, sport, winnerName, tournament) {
@@ -264,13 +514,13 @@
     var res = getResults().filter(function (r) { return r.matchId !== matchId; });
     saveJSON('ta_results', res);
   }
+  function clearMatchOutcome(matchId) {
+    var winners = getWinners();
+    if (Object.prototype.hasOwnProperty.call(winners, matchId)) clearWinner(matchId);
+    if (getResults().some(function (r) { return r.matchId === matchId; })) removeResult(matchId);
+  }
 
-  /* ---------- Example tournaments (the one example per sport) ---------- */
-  var EXAMPLE_TOURNAMENTS = [
-    { code: 'AU26-BDM-01', name: 'AU Open Badminton 2026', sport: 'badminton', fee: '50' },
-    { code: 'AU26-CRI-01', name: 'Vizag T20 Cup', sport: 'cricket', fee: '100' },
-    { code: 'AU26-FTB-01', name: 'Vizag 5-a-side League', sport: 'football', fee: '100' }
-  ];
+  /* ---------- Tournaments ---------- */
   function findTournamentByCode(code) {
     code = String(code || '').trim().toUpperCase();
     if (!code) return null;
@@ -278,18 +528,12 @@
     for (var i = 0; i < saved.length; i++) {
       if (saved[i] && String(saved[i].code || '').toUpperCase() === code) return saved[i];
     }
-    for (var j = 0; j < EXAMPLE_TOURNAMENTS.length; j++) {
-      if (EXAMPLE_TOURNAMENTS[j].code === code) return EXAMPLE_TOURNAMENTS[j];
-    }
     return null;
   }
   function tournamentCodeForName(name) {
-    for (var i = 0; i < EXAMPLE_TOURNAMENTS.length; i++) {
-      if (EXAMPLE_TOURNAMENTS[i].name === name) return EXAMPLE_TOURNAMENTS[i].code;
-    }
     var saved = loadJSON('ta_tournaments', []);
-    for (var j = 0; j < saved.length; j++) {
-      if (saved[j] && saved[j].name === name) return saved[j].code || '';
+    for (var i = 0; i < saved.length; i++) {
+      if (saved[i] && saved[i].name === name) return saved[i].code || '';
     }
     return '';
   }
@@ -342,11 +586,9 @@
     }
   };
   var BM_NAMES = {
-    singles: ['Arjun Varma', 'Rohit Kumar'],
-    doubles: ['Sai Teja / Karthik N.', 'Imran S. / Vikram R.']
+    singles: ['Side A', 'Side B'],
+    doubles: ['Side A', 'Side B']
   };
-  var BM_MATCH_ID = 'bm-example';
-  var BM_TOURNAMENT = 'AU Open Badminton 2026';
 
   function bmDefault() {
     return { mode: 'singles', score: [0, 0], games: [0, 0], server: 0, gameNo: 1, history: [], over: false, winner: -1, finished: false };
@@ -358,10 +600,18 @@
 
   function bmInit() {
     if (!document.getElementById('bmScoreA')) return;
-    function bmKey() { return 'ta_bm_' + (state && state.mode ? state.mode : 'singles'); }
-    var state = loadJSON('ta_bm_singles', null);
-    if (!state || !state.score) state = loadJSON('ta_bm', bmDefault());
-    if (!state.score) state = bmDefault();
+    var bmMatch = currentMatch('badminton');
+    var bmMatchId = bmMatch ? bmMatch.id : 'pending-badminton';
+    var bmTournament = bmMatch ? bmMatch.tournament : '';
+    var bmNames = [bmMatch && bmMatch.teamA || 'Side A', bmMatch && bmMatch.teamB || 'Side B'];
+    BM_NAMES.singles = bmNames.slice();
+    BM_NAMES.doubles = bmNames.slice();
+    var state;
+    function bmKey(mode) {
+      return 'ta_bm_' + encodeURIComponent(bmMatchId) + '_' + (mode || (state && state.mode) || 'singles');
+    }
+    state = loadJSON(bmKey('singles'), bmDefault());
+    if (!state || !state.score) state = bmDefault();
     state.mode = state.mode || 'singles';
     state.history = state.history || [];
     var prevScore = state.score.slice();
@@ -406,7 +656,7 @@
     }
 
     function point(i) {
-      if (state.over || bmAnimating) return;
+      if (!canScore('badminton', bmMatchId) || state.over || bmAnimating) return;
       bmAnimating = true;
       playBmAnim(function () {
         bmAnimating = false;
@@ -420,21 +670,26 @@
       state.score[i]++;
       if (i !== state.server) state.server = i; // receiver wins the rally, gains the serve
       checkGame(i);
+      markMatchStarted(bmMatchId);
+      if (state.finished) markMatchFinished(bmMatchId);
       save();
       render();
     }
 
     function undo() {
+      if (!canScore('badminton', bmMatchId)) return;
       var s = state.history.pop();
       if (!s) return;
       restore(s);
+      clearMatchOutcome(bmMatchId);
       save();
       render();
     }
 
     function finishMatch() {
-      if (state.over) return;
+      if (!canScore('badminton', bmMatchId) || state.over) return;
       state.finished = true;
+      markMatchFinished(bmMatchId);
       state.over = true;
       if (state.score[0] !== state.score[1]) state.winner = state.score[0] > state.score[1] ? 0 : 1;
       save();
@@ -444,7 +699,7 @@
     function setMode(mode) {
       if (state.mode === mode) return;
       save();
-      var next = loadJSON('ta_bm_' + mode, null);
+      var next = loadJSON(bmKey(mode), null);
       if (!next || !next.score) next = bmDefault();
       next.mode = mode;
       next.history = next.history || [];
@@ -455,8 +710,9 @@
       document.getElementById('bmSinglesBtn').classList.toggle('on', mode === 'singles');
       document.getElementById('bmDoublesBtn').classList.toggle('on', mode === 'doubles');
       document.getElementById('bmModeLabel').textContent = mode === 'singles' ? 'Singles' : 'Doubles';
-      document.getElementById('bmMatchTitle').textContent =
-        mode === 'singles' ? "Men's Singles, Semi-final, Court 1" : "Men's Doubles, Semi-final, Court 2";
+      document.getElementById('bmMatchTitle').textContent = bmMatch
+        ? (mode === 'singles' ? 'Singles' : 'Doubles') + ': ' + bmNames[0] + ' vs ' + bmNames[1]
+        : 'No match has been created';
     }
 
     function boxFor(side, leftRight) {
@@ -529,6 +785,12 @@
 
     function render() {
       var names = BM_NAMES[state.mode];
+      var title = document.getElementById('bmMatchTitle');
+      if (title) title.textContent = bmMatch ? (state.mode === 'singles' ? 'Singles' : 'Doubles') + ': ' + names[0] + ' vs ' + names[1] : 'No match has been created';
+      var matchContext = document.getElementById('bmMatchContext');
+      if (matchContext) matchContext.textContent = bmMatch ? bmTournament + [bmMatch.categories, bmMatch.court].filter(Boolean).map(function (part) { return ', ' + part; }).join('') : 'Create a tournament to schedule the first match.';
+      var matchStatus = document.getElementById('bmMatchStatus');
+      if (matchStatus) matchStatus.textContent = !bmMatch ? 'No match scheduled' : state.finished ? 'Finished' : (bmMatch.started || state.score[0] + state.score[1] + state.games[0] + state.games[1] > 0) ? 'Live' : 'Upcoming';
       document.getElementById('bmNameA').textContent = names[0];
       document.getElementById('bmNameB').textContent = names[1];
       document.getElementById('bmScoreA').textContent = state.score[0];
@@ -547,13 +809,16 @@
       document.getElementById('bmModeLabel').textContent = state.mode === 'singles' ? 'Singles' : 'Doubles';
       var line = document.getElementById('bmServeLine');
       var result = document.getElementById('bmResult');
-      if (state.over) {
+      if (!bmMatch) {
+        line.textContent = 'No match is scheduled. Create a tournament to add its first fixture.';
+        result.classList.add('hidden');
+      } else if (state.over) {
         var winText = state.winner >= 0 ? names[state.winner] : 'No winner yet';
         line.innerHTML = '<strong>' + esc(winText) + '</strong> lead the match ' + state.games[0] + '-' + state.games[1] + '.';
         result.classList.remove('hidden');
         result.textContent = state.winner >= 0
           ? 'Match over. ' + names[state.winner] + ' win ' + state.games[0] + '-' + state.games[1] + '.'
-          : 'Match finished. The Top Admin announces the winner below.';
+          : 'Match finished. The Main Admin announces the winner below.';
       } else {
         var sName = names[state.server];
         var sScore = state.score[state.server];
@@ -576,7 +841,7 @@
         });
         if (state.winner >= 0) sel.value = String(state.winner);
       }
-      showWinnerBanner(document.getElementById('bmWinnerBanner'), BM_MATCH_ID);
+      showWinnerBanner(document.getElementById('bmWinnerBanner'), bmMatchId);
       drawCourt();
     }
 
@@ -587,9 +852,11 @@
     if (finishBtn) finishBtn.addEventListener('click', finishMatch);
     var annBtn = document.getElementById('bmAnnounceBtn');
     if (annBtn) annBtn.addEventListener('click', function () {
+      if (!isTopAdmin() || !state.finished) return;
       var sel = document.getElementById('bmWinnerSelect');
       var idx = parseInt(sel.value, 10);
-      announceWinner(BM_MATCH_ID, 'badminton', BM_NAMES[state.mode][idx], BM_TOURNAMENT);
+      if (idx !== 0 && idx !== 1) return;
+      announceWinner(bmMatchId, 'badminton', BM_NAMES[state.mode][idx], bmTournament);
       var msg = document.getElementById('bmAnnounceMsg');
       if (msg) { msg.classList.remove('hidden'); msg.textContent = 'Winner announced: ' + BM_NAMES[state.mode][idx] + '.'; }
       render();
@@ -602,34 +869,41 @@
   bmInit();
 
   /* ---------- Cricket live ---------- */
-  var CR_MATCH_ID = 'cr-example';
-  var CR_TOURNAMENT = 'Vizag T20 Cup';
-  var CR_TEAMS = ['AU Warriors', 'Beach Road Blasters'];
-
-  function crDefault() {
+  function crNewMatchDefault(overs) {
     return {
-      runs: 86, wkts: 3, balls: 44, target: 130, maxBalls: 60,
-      chips: [1, 4, 0, 1, 'W', 2, 6, 1],
+      runs: 0, wkts: 0, balls: 0, target: 0, maxBalls: (parseInt(overs, 10) || 10) * 6, chips: [],
       batsmen: [
-        { name: 'Nikhil Reddy', runs: 34, balls: 19, fours: 4, sixes: 1, out: false, striker: true, how: '' },
-        { name: 'Surya Prakash', runs: 12, balls: 8, fours: 1, sixes: 0, out: false, striker: false, how: '' },
-        { name: 'Deepak Yadav', runs: 21, balls: 14, fours: 2, sixes: 1, out: true, striker: false, how: 'c Varma b Kumar' }
+        { name: 'Batter 1', runs: 0, balls: 0, fours: 0, sixes: 0, out: false, striker: true, how: '' },
+        { name: 'Batter 2', runs: 0, balls: 0, fours: 0, sixes: 0, out: false, striker: false, how: '' }
       ],
-      bowler: { name: 'Rohit Kumar', balls: 8, runs: 14, wkts: 1 },
-      history: [],
-      finished: false
+      bowler: { name: 'Bowler', balls: 0, runs: 0, wkts: 0 }, history: [], finished: false
     };
   }
 
   function cricketInit() {
     if (!document.getElementById('crScore')) return;
-    var state = loadJSON('ta_cr', crDefault());
-    if (typeof state.runs !== 'number') state = crDefault();
-    state.history = state.history || [];
+    var crMatch = currentMatch('cricket');
+    var crMatchId = crMatch ? crMatch.id : 'pending-cricket';
+    var crTournament = crMatch ? crMatch.tournament : '';
+    var CR_TEAMS = [crMatch && crMatch.teamA || 'Side A', crMatch && crMatch.teamB || 'Side B'];
+    var crKey = 'ta_cr_' + encodeURIComponent(crMatchId);
+    var state = loadJSON(crKey, crNewMatchDefault(crMatch && crMatch.overs));
+    if (typeof state.runs !== 'number') state = crNewMatchDefault(crMatch && crMatch.overs);
+    var crWinnerSelect = document.getElementById('crWinnerSelect');
+    if (crWinnerSelect) {
+      crWinnerSelect.innerHTML = '';
+      CR_TEAMS.forEach(function (team) {
+        var option = document.createElement('option');
+        option.value = team;
+        option.textContent = team;
+        crWinnerSelect.appendChild(option);
+      });
+    }
+    state.history = cleanHistory(state.history);
     var prevCr = { runs: state.runs, wkts: state.wkts, balls: state.balls };
     var justBall = false;
 
-    function save() { saveJSON('ta_cr', state); }
+    function save() { saveJSON(crKey, state); }
     function striker() {
       for (var i = 0; i < state.batsmen.length; i++) if (state.batsmen[i].striker) return state.batsmen[i];
       return state.batsmen[0];
@@ -646,7 +920,7 @@
       s.striker = false; o.striker = true;
     }
     function inningsOver() {
-      return state.balls >= state.maxBalls || state.wkts >= 10 || state.runs >= state.target;
+      return state.balls >= state.maxBalls || state.wkts >= 10 || (state.target > 0 && state.runs >= state.target);
     }
 
     /* A ball plays its scene first, bat hits ball, ball reaches the
@@ -669,7 +943,7 @@
     }
 
     function ball(runs, isWicket) {
-      if (inningsOver() || state.finished || crAnimating) return;
+      if (!canScore('cricket', crMatchId) || inningsOver() || state.finished || crAnimating) return;
       var kind = isWicket ? 'wicket' : runs === 4 ? 'four' : runs === 6 ? 'six' : runs > 0 ? 'runs' : 'dot';
       if (kind === 'dot') { applyBall(runs, isWicket); return; }
       crAnimating = true;
@@ -680,7 +954,9 @@
     }
 
     function applyBall(runs, isWicket) {
-      state.history.push(clone(state));
+      var snapshot = clone(state);
+      snapshot.history = [];
+      state.history.push(snapshot);
       if (state.history.length > 120) state.history.shift();
       var s = striker();
       state.balls++;
@@ -690,7 +966,7 @@
         state.bowler.wkts++;
         state.chips.push('W');
         if (s) {
-          s.out = true; s.how = 'b Rohit Kumar'; s.striker = false; s.balls++;
+          s.out = true; s.how = 'b Bowler'; s.striker = false; s.balls++;
           var o = otherBatsman(s);
           if (o) { o.striker = true; }
           else {
@@ -711,21 +987,28 @@
       }
       if (state.balls % 6 === 0 && !inningsOver()) swapStrike(); // strike changes at the end of the over
       if (inningsOver()) state.finished = true;
+      markMatchStarted(crMatchId);
+      if (state.finished) markMatchFinished(crMatchId);
       justBall = true;
       save();
       render();
     }
 
     function undoBall() {
+      if (!canScore('cricket', crMatchId)) return;
       var prev = state.history.pop();
       if (!prev) return;
+      prev.history = state.history;
       state = prev;
+      clearMatchOutcome(crMatchId);
       save();
       render();
     }
 
     function finishMatch() {
+      if (!canScore('cricket', crMatchId) || state.finished) return;
       state.finished = true;
+      markMatchFinished(crMatchId);
       save();
       render();
     }
@@ -741,12 +1024,20 @@
       prevCr = { runs: state.runs, wkts: state.wkts, balls: state.balls };
       var crr = state.balls > 0 ? (state.runs / (state.balls / 6)).toFixed(1) : '0.0';
       document.getElementById('crCrr').textContent = 'CRR ' + crr;
-      var need = state.target - state.runs;
-      var left = state.maxBalls - state.balls;
       var needEl = document.getElementById('crNeed');
-      if (state.runs >= state.target) needEl.textContent = 'Target reached. Beach Road Blasters win.';
-      else if (state.finished || inningsOver()) needEl.textContent = 'Innings over. Beach Road Blasters finish on ' + state.runs + '/' + state.wkts + '.';
-      else needEl.textContent = 'Beach Road Blasters need ' + need + ' off ' + left + ' balls. Target ' + state.target + '.';
+      if (needEl) {
+        if (!state.balls && !state.finished) needEl.textContent = 'Match not started';
+        else if (state.finished || inningsOver()) needEl.textContent = 'Innings finished at ' + state.runs + '/' + state.wkts + '.';
+        else needEl.textContent = 'Innings in progress';
+      }
+      var heading = document.getElementById('crMatchTitle');
+      if (heading) heading.textContent = crMatch ? CR_TEAMS[0] + ' vs ' + CR_TEAMS[1] : 'No match has been created';
+      var context = document.getElementById('crMatchContext');
+      if (context) context.textContent = crMatch ? crTournament + (crMatch.overs ? ', ' + crMatch.overs + ' overs' : '') : 'Create a tournament to schedule the first match.';
+      var matchStatus = document.getElementById('crMatchStatus');
+      if (matchStatus) matchStatus.textContent = !crMatch ? 'No match scheduled' : state.finished ? 'Finished' : (crMatch.started || state.balls > 0) ? 'Live' : 'Upcoming';
+      var battingTitle = document.getElementById('crBattingTitle');
+      if (battingTitle) battingTitle.textContent = 'Batting and bowling';
       var chips = document.getElementById('crChips');
       chips.innerHTML = '';
       state.chips.slice(-12).forEach(function (c, idx, arr) {
@@ -776,7 +1067,7 @@
       if (finishBtn) finishBtn.disabled = state.finished;
       var ann = document.getElementById('crAnnounce');
       if (ann) ann.classList.toggle('hidden', !(state.finished && isTopAdmin()));
-      showWinnerBanner(document.getElementById('crWinnerBanner'), CR_MATCH_ID);
+      showWinnerBanner(document.getElementById('crWinnerBanner'), crMatchId);
       renderPoints();
     }
 
@@ -816,11 +1107,13 @@
     if (finishBtn) finishBtn.addEventListener('click', finishMatch);
     var annBtn = document.getElementById('crAnnounceBtn');
     if (annBtn) annBtn.addEventListener('click', function () {
+      if (!isTopAdmin() || !state.finished) return;
       var sel = document.getElementById('crWinnerSelect');
       var winner = sel.value;
+      if (CR_TEAMS.indexOf(winner) === -1) return;
       var loser = winner === CR_TEAMS[0] ? CR_TEAMS[1] : CR_TEAMS[0];
-      announceWinner(CR_MATCH_ID, 'cricket', winner, CR_TOURNAMENT);
-      recordResult({ matchId: CR_MATCH_ID, sport: 'cricket', a: CR_TEAMS[0], b: CR_TEAMS[1], winner: winner, loser: loser });
+      announceWinner(crMatchId, 'cricket', winner, crTournament);
+      recordResult({ matchId: crMatchId, sport: 'cricket', a: CR_TEAMS[0], b: CR_TEAMS[1], winner: winner, loser: loser });
       var msg = document.getElementById('crAnnounceMsg');
       if (msg) { msg.classList.remove('hidden'); msg.textContent = 'Winner announced: ' + winner + '.'; }
       render();
@@ -831,42 +1124,65 @@
   cricketInit();
 
   /* ---------- Football live ---------- */
-  var FB_MATCH_ID = 'fb-example';
-  var FB_TOURNAMENT = 'Vizag 5-a-side League';
-  var FB_TEAMS = ['AU United', 'Vizag City FC'];
-
-  function fbDefault() {
-    return {
-      a: 2, b: 1, minute: 67,
-      goals: [
-        { min: 61, team: 'a', text: 'Goal, AU United, Karthik N. (assist Sai Teja)' },
-        { min: 44, team: 'b', text: 'Goal, Vizag City FC, Imran S.' },
-        { min: 18, team: 'a', text: 'Goal, AU United, Arjun Varma' }
-      ],
-      history: [],
-      finished: false
-    };
+  function fbNewMatchDefault() {
+    return { a: 0, b: 0, minute: 0, goals: [], history: [], finished: false };
   }
 
   function footballInit() {
     if (!document.getElementById('fbScoreA')) return;
-    var state = loadJSON('ta_fb', fbDefault());
-    if (typeof state.a !== 'number') state = fbDefault();
-    state.history = state.history || [];
+    var fbMatch = currentMatch('football');
+    var fbMatchId = fbMatch ? fbMatch.id : 'pending-football';
+    var fbTournament = fbMatch ? fbMatch.tournament : '';
+    var FB_TEAMS = [fbMatch && fbMatch.teamA || 'Side A', fbMatch && fbMatch.teamB || 'Side B'];
+    var fbKey = 'ta_fb_' + encodeURIComponent(fbMatchId);
+    var state = loadJSON(fbKey, fbNewMatchDefault());
+    if (typeof state.a !== 'number') state = fbNewMatchDefault();
+    var fbWinnerSelect = document.getElementById('fbWinnerSelect');
+    if (fbWinnerSelect) {
+      fbWinnerSelect.innerHTML = '';
+      FB_TEAMS.forEach(function (team) {
+        var option = document.createElement('option');
+        option.value = team;
+        option.textContent = team;
+        fbWinnerSelect.appendChild(option);
+      });
+    }
+    state.history = cleanHistory(state.history);
     var prevFb = { a: state.a, b: state.b, minute: state.minute };
     var justGoal = false;
 
-    function save() { saveJSON('ta_fb', state); }
+    function save() { saveJSON(fbKey, state); }
     function render() {
       document.getElementById('fbScoreA').textContent = state.a;
       document.getElementById('fbScoreB').textContent = state.b;
-      document.getElementById('fbMinute').textContent = state.finished ? 'Full time' : state.minute + "'";
+      document.getElementById('fbMinute').textContent = state.finished ? 'Full time' : (!fbMatch || !fbMatch.started ? 'Not started' : state.minute + "'");
+      var teamLine = document.getElementById('fbTeams');
+      if (teamLine) teamLine.textContent = FB_TEAMS[0] + ' vs ' + FB_TEAMS[1];
+      var heading = document.getElementById('fbMatchTitle');
+      if (heading) heading.textContent = fbMatch ? 'Match 1' : 'No match has been created';
+      var context = document.getElementById('fbMatchContext');
+      if (context) context.textContent = fbMatch ? fbTournament + [fbMatch.side, fbMatch.duration ? fbMatch.duration + ' minutes' : ''].filter(Boolean).map(function (part) { return part ? ', ' + part : ''; }).join('') : 'Create a tournament to schedule the first match.';
+      var matchStatus = document.getElementById('fbMatchStatus');
+      if (matchStatus) matchStatus.textContent = !fbMatch ? 'No match scheduled' : state.finished ? 'Finished' : (fbMatch.started || state.minute > 0 || state.a + state.b > 0) ? 'Live' : 'Upcoming';
+      var goalA = document.getElementById('fbGoalA');
+      var goalB = document.getElementById('fbGoalB');
+      if (goalA) goalA.textContent = '+ Goal, ' + FB_TEAMS[0];
+      if (goalB) goalB.textContent = '+ Goal, ' + FB_TEAMS[1];
+      var scorerALabel = document.querySelector('label[for="fbScorerA"]');
+      var scorerBLabel = document.querySelector('label[for="fbScorerB"]');
+      if (scorerALabel) scorerALabel.textContent = 'Scorer, ' + FB_TEAMS[0] + ' (optional)';
+      if (scorerBLabel) scorerBLabel.textContent = 'Scorer, ' + FB_TEAMS[1] + ' (optional)';
       if (state.a !== prevFb.a) bump(document.getElementById('fbScoreA'));
       if (state.b !== prevFb.b) bump(document.getElementById('fbScoreB'));
       if (state.minute !== prevFb.minute) bump(document.getElementById('fbMinute'));
       prevFb = { a: state.a, b: state.b, minute: state.minute };
       var ul = document.getElementById('fbTimeline');
       ul.innerHTML = '';
+      if (!fbMatch) {
+        var pending = document.createElement('li');
+        pending.textContent = 'No match has been scheduled.';
+        ul.appendChild(pending);
+      }
       state.goals.forEach(function (g, idx) {
         var li = document.createElement('li');
         if (justGoal && idx === 0) li.className = 'slide-in';
@@ -878,7 +1194,7 @@
       if (fullBtn) fullBtn.disabled = state.finished;
       var ann = document.getElementById('fbAnnounce');
       if (ann) ann.classList.toggle('hidden', !(state.finished && isTopAdmin()));
-      showWinnerBanner(document.getElementById('fbWinnerBanner'), FB_MATCH_ID);
+      showWinnerBanner(document.getElementById('fbWinnerBanner'), fbMatchId);
       renderTable();
     }
     function renderTable() {
@@ -911,12 +1227,15 @@
       box.innerHTML = html + '</tbody></table>';
     }
     function goal(team) {
-      if (state.finished) return;
-      state.history.push(clone(state));
+      if (!canScore('football', fbMatchId) || state.finished || (team !== 'a' && team !== 'b')) return;
+      var snapshot = clone(state);
+      snapshot.history = [];
+      state.history.push(snapshot);
       if (state.history.length > 60) state.history.shift();
       var input = document.getElementById(team === 'a' ? 'fbScorerA' : 'fbScorerB');
       var scorer = input ? input.value.trim() : '';
       state[team]++;
+      markMatchStarted(fbMatchId);
       var teamName = team === 'a' ? FB_TEAMS[0] : FB_TEAMS[1];
       var text = scorer ? 'Goal, ' + teamName + ', ' + scorer : 'Goal, ' + teamName;
       state.goals.unshift({ min: state.minute, team: team, text: text });
@@ -926,9 +1245,12 @@
       render();
     }
     function undoGoal() {
+      if (!canScore('football', fbMatchId)) return;
       var prev = state.history.pop();
       if (!prev) return;
+      prev.history = state.history;
       state = prev;
+      clearMatchOutcome(fbMatchId);
       save();
       render();
     }
@@ -936,19 +1258,24 @@
     document.getElementById('fbGoalB').addEventListener('click', function () { goal('b'); });
     var minBtn = document.getElementById('fbMinutePlus');
     if (minBtn) minBtn.addEventListener('click', function () {
-      if (state.finished) return;
-      if (state.minute < 120) { state.minute++; save(); render(); }
+      if (!canScore('football', fbMatchId) || state.finished) return;
+      if (state.minute < 120) { state.minute++; markMatchStarted(fbMatchId); save(); render(); }
     });
     var undoBtn = document.getElementById('fbUndo');
     if (undoBtn) undoBtn.addEventListener('click', undoGoal);
     var fullBtn = document.getElementById('fbFullTime');
-    if (fullBtn) fullBtn.addEventListener('click', function () { state.finished = true; save(); render(); });
+    if (fullBtn) fullBtn.addEventListener('click', function () {
+      if (!canScore('football', fbMatchId) || state.finished) return;
+      state.finished = true; markMatchFinished(fbMatchId); save(); render();
+    });
     var annBtn = document.getElementById('fbAnnounceBtn');
     if (annBtn) annBtn.addEventListener('click', function () {
+      if (!isTopAdmin() || !state.finished) return;
       var sel = document.getElementById('fbWinnerSelect');
       var winner = sel.value;
-      announceWinner(FB_MATCH_ID, 'football', winner, FB_TOURNAMENT);
-      recordResult({ matchId: FB_MATCH_ID, sport: 'football', a: FB_TEAMS[0], b: FB_TEAMS[1], scoreA: state.a, scoreB: state.b, winner: winner });
+      if (FB_TEAMS.indexOf(winner) === -1) return;
+      announceWinner(fbMatchId, 'football', winner, fbTournament);
+      recordResult({ matchId: fbMatchId, sport: 'football', a: FB_TEAMS[0], b: FB_TEAMS[1], scoreA: state.a, scoreB: state.b, winner: winner });
       var msg = document.getElementById('fbAnnounceMsg');
       if (msg) { msg.classList.remove('hidden'); msg.textContent = 'Winner announced: ' + winner + '.'; }
       render();
@@ -960,125 +1287,122 @@
 
   /* ---------- Login ---------- */
   function loginInit() {
-    var form = document.getElementById('loginForm');
-    if (!form) return;
     var status = document.getElementById('loginStatus');
-    var msg = document.getElementById('loginMsg');
+    var googleBtn = document.getElementById('googleLoginBtn');
+    var googleStatus = document.getElementById('googleAuthStatus');
+    var volunteerLink = document.getElementById('volunteerFormLink');
+    var volunteerStatus = document.getElementById('volunteerFormStatus');
+    var logoutBtn = document.getElementById('logoutBtn');
+    if (!googleBtn && !volunteerLink && !logoutBtn) return;
+    var volunteerFormUrl = String(window.TA_VOLUNTEER_FORM_URL || '').trim();
+    if (volunteerLink) {
+      var validForm = /^https:\/\/docs\.google\.com\/forms\//i.test(volunteerFormUrl);
+      volunteerLink.href = validForm ? volunteerFormUrl : '#';
+      volunteerLink.setAttribute('aria-disabled', validForm ? 'false' : 'true');
+      volunteerLink.classList.toggle('disabled-link', !validForm);
+      if (volunteerStatus) volunteerStatus.textContent = validForm
+        ? 'Submit the form using the Google account you will use to sign in.'
+        : 'The Main Admin must add the Google Form link in firebase-config.js.';
+      if (!validForm) volunteerLink.addEventListener('click', function (e) { e.preventDefault(); });
+    }
+    if (googleBtn) {
+      var googleReady = window.TAAuth.googleAvailable();
+      googleBtn.disabled = !googleReady;
+      if (googleStatus && googleReady) googleStatus.textContent = 'Sign in with Google. New accounts become Players. Approved staff roles come from the account service.';
+      if (googleStatus && !googleReady) googleStatus.textContent = 'Google sign-in is unavailable until Firebase Auth is configured.';
+      googleBtn.addEventListener('click', function () {
+        if (!googleReady) return;
+        googleBtn.disabled = true;
+        window.TAAuth.signInWithGoogle().then(function (profile) {
+          if (status) {
+            status.classList.remove('hidden');
+            status.textContent = 'Signed in as ' + profile.displayName + ' (' + roleLabel(profile.role) + ').';
+          }
+          window.setTimeout(function () { window.location.href = 'index.html'; }, 500);
+        }).catch(function (err) {
+          googleBtn.disabled = false;
+          if (googleStatus) googleStatus.textContent = err.message;
+        });
+      });
+    }
     var current = getRole();
     if (current && status) {
       status.classList.remove('hidden');
       status.textContent = 'You are logged in as ' + getUserName() + ' (' + roleLabel(current) + ').';
     }
-    var logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
+      logoutBtn.classList.toggle('hidden', !current);
       logoutBtn.addEventListener('click', function () {
-        localStorage.removeItem('ta_role');
-        localStorage.removeItem('ta_name');
-        window.location.reload();
+        window.TAAuth.signOut().then(function () { window.location.reload(); });
       });
     }
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var name = document.getElementById('loginName').value.trim();
-      var r = document.getElementById('loginRole').value;
-      if (!name || !r) {
-        msg.textContent = 'Enter your name and pick a role.';
-        msg.classList.remove('hidden');
-        return;
-      }
-      localStorage.setItem('ta_role', r);
-      localStorage.setItem('ta_name', name);
-      msg.classList.remove('hidden');
-      msg.textContent = 'Logged in as ' + name + ' (' + roleLabel(r) + ').';
-      if (status) {
-        status.classList.remove('hidden');
-        status.textContent = 'You are logged in as ' + name + ' (' + roleLabel(r) + ').';
-      }
-      window.setTimeout(function () { window.location.href = 'index.html'; }, 900);
-    });
   }
   loginInit();
 
-  /* ---------- Fixture generation (Top Admin creates a tournament) ---------- */
-  function fixtureTime(index, minsPerMatch) {
-    var start = 9 * 60 + index * minsPerMatch;
-    var h = Math.floor(start / 60), m = start % 60;
-    var ap = h >= 12 ? 'PM' : 'AM';
-    var hh = h % 12 || 12;
-    return hh + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
-  }
-  function roundLabel(total, pairIndex, format) {
-    if (format === 'League' || format === 'League + Knockout') return 'League, Match ' + (pairIndex + 1);
-    if (total <= 2) return 'Final';
-    if (total <= 4) return 'Semi-final ' + (pairIndex + 1);
-    if (total <= 8) return 'Quarter-final ' + (pairIndex + 1);
-    return 'Round 1, Match ' + (pairIndex + 1);
-  }
+  /* ---------- Fixture generation (one not-started match per tournament) ---------- */
   function generateFixtures(t) {
-    var fixtures = [];
-    var date = t.dates || '';
-    var venue = t.venue || 'Andhra University Ground, Visakhapatnam';
-    function add(title, label, index, mins, court) {
-      fixtures.push({
-        id: 'fx-' + t.id + '-' + fixtures.length,
-        tournamentId: t.id,
-        tournament: t.name,
-        sport: t.sport,
-        title: title,
-        label: label,
-        date: date,
-        time: fixtureTime(index, mins),
-        venue: venue,
-        court: court || '',
-        status: 'upcoming',
-        code: String(1000 + Math.floor(Math.random() * 9000))
-      });
+    if (!t || !t.id || !t.name || !t.sport || !String(t.teamA || '').trim() || !String(t.teamB || '').trim()) return [];
+    if (loadJSON('ta_fixtures', []).some(function (f) { return f && f.tournamentId === t.id; })) return [];
+    var usedCodes = {};
+    loadJSON('ta_fixtures', []).forEach(function (f) { if (f && f.code) usedCodes[String(f.code)] = true; });
+    function matchCode() {
+      for (var attempt = 0; attempt < 9000; attempt++) {
+        var candidate = String(1000 + Math.floor(Math.random() * 9000));
+        if (!usedCodes[candidate]) { usedCodes[candidate] = true; return candidate; }
+      }
+      for (var n = 1000; n <= 9999; n++) {
+        if (!usedCodes[String(n)]) { usedCodes[String(n)] = true; return String(n); }
+      }
+      throw new Error('No unused match codes remain.');
     }
-    if (t.sport === 'badminton') {
-      var players = parseInt(t.players, 10) || 0;
-      var courts = parseInt(t.courts, 10) || 1;
-      var pairs = [];
-      if (t.format === 'League') {
-        for (var a = 1; a <= players; a++) for (var b = a + 1; b <= players; b++) pairs.push([a, b]);
-        pairs = pairs.slice(0, 28); // first 28 league matches, the rest are added round by round
-      } else {
-        for (var p = 1; p + 1 <= players; p += 2) pairs.push([p, p + 1]);
-      }
-      pairs.forEach(function (pr, idx) {
-        add('Match ' + (idx + 1) + ': Player ' + pr[0] + ' vs Player ' + pr[1],
-          roundLabel(players, idx, t.format), idx, 45, 'Court ' + ((idx % courts) + 1));
-      });
-    } else if (t.sport === 'cricket') {
-      var teams = parseInt(t.teams, 10) || 0;
-      var cpairs = [];
-      if (t.format === 'League' || t.format === 'League + Knockout') {
-        for (var c = 1; c <= teams; c++) for (var d = c + 1; d <= teams; d++) cpairs.push([c, d]);
-        cpairs = cpairs.slice(0, 28);
-      } else {
-        for (var e = 1; e + 1 <= teams; e += 2) cpairs.push([e, e + 1]);
-      }
-      cpairs.forEach(function (pr, idx) {
-        add('Match ' + (idx + 1) + ': Team ' + pr[0] + ' vs Team ' + pr[1],
-          roundLabel(teams, idx, t.format), idx, 120, 'AU Ground');
-      });
-    } else {
-      var fteams = parseInt(t.teams, 10) || 0;
-      var fpairs = [];
-      if (t.format === 'League' || t.format === 'League + Knockout') {
-        for (var f = 1; f <= fteams; f++) for (var g = f + 1; g <= fteams; g++) fpairs.push([f, g]);
-        fpairs = fpairs.slice(0, 28);
-      } else {
-        for (var h = 1; h + 1 <= fteams; h += 2) fpairs.push([h, h + 1]);
-      }
-      fpairs.forEach(function (pr, idx) {
-        add('Match ' + (idx + 1) + ': Team ' + pr[0] + ' vs Team ' + pr[1],
-          roundLabel(fteams, idx, t.format), idx, 90, 'AU Ground');
-      });
-    }
-    return fixtures;
+    return [{
+      id: 'fx-' + t.id,
+      tournamentId: t.id,
+      tournament: t.name,
+      sport: t.sport,
+      title: String(t.teamA).trim() + ' vs ' + String(t.teamB).trim(),
+      label: 'Match 1',
+      teamA: String(t.teamA).trim(),
+      teamB: String(t.teamB).trim(),
+      date: t.dates || '',
+      time: t.time || '',
+      venue: t.venue || '',
+      court: t.court || '',
+      categories: t.categories || '',
+      overs: t.overs || '',
+      side: t.side || '',
+      duration: t.duration || '',
+      status: 'upcoming',
+      started: false,
+      code: matchCode()
+    }];
   }
 
-  /* ---------- Create tournament (Top Admin only) ---------- */
+  function nextTournamentCode(sport, saved) {
+    var sportCode = sport === 'badminton' ? 'BDM' : sport === 'cricket' ? 'CRI' : 'FTB';
+    var used = {};
+    (saved || []).forEach(function (t) { if (t && t.code) used[String(t.code).toUpperCase()] = true; });
+    var seq = 1, code;
+    do {
+      code = 'D4Y-' + sportCode + '-' + (seq < 10 ? '0' + seq : String(seq));
+      seq++;
+    } while (used[code]);
+    return code;
+  }
+  function canCreateTournament(sport, saved) {
+    var existing = Array.isArray(saved) ? saved : loadJSON('ta_tournaments', []);
+    return !!sport && !existing.some(function (tournament) { return tournament && tournament.sport === sport; });
+  }
+  function uniqueTournamentId(saved, now) {
+    var used = {};
+    (saved || []).forEach(function (t) { if (t && t.id) used[String(t.id)] = true; });
+    var base = 't' + (now === undefined ? Date.now() : now);
+    var id = base, suffix = 1;
+    while (used[id]) { id = base + '-' + suffix; suffix++; }
+    return id;
+  }
+
+  /* ---------- Create tournament (Main Admin only) ---------- */
   function createInit() {
     var form = document.getElementById('ctForm');
     if (!form) return;
@@ -1090,58 +1414,98 @@
     }
     var sport = '';
     var pickBtns = document.querySelectorAll('.ct-sport');
+    var limitNote = document.getElementById('ctLimitNote');
+    var createButton = document.getElementById('ctSubmit');
     function showSport(s) {
       sport = s;
+      var saved = loadJSON('ta_tournaments', []);
+      var alreadyCreated = !canCreateTournament(s, saved);
       for (var i = 0; i < pickBtns.length; i++) pickBtns[i].classList.toggle('on', pickBtns[i].getAttribute('data-sport') === s);
       document.getElementById('ctBadminton').classList.toggle('hidden', s !== 'badminton');
       document.getElementById('ctCricket').classList.toggle('hidden', s !== 'cricket');
       document.getElementById('ctFootball').classList.toggle('hidden', s !== 'football');
       document.getElementById('ctCommon').classList.remove('hidden');
+      if (limitNote) {
+        limitNote.classList.toggle('hidden', !alreadyCreated);
+        limitNote.textContent = alreadyCreated ? 'A tournament already exists for ' + s + '. This app allows one tournament and one match per sport.' : '';
+      }
+      if (createButton) createButton.disabled = alreadyCreated;
     }
     for (var j = 0; j < pickBtns.length; j++) {
       pickBtns[j].addEventListener('click', function () { showSport(this.getAttribute('data-sport')); });
     }
+    var assignButton = document.getElementById('ctVolunteerAssign');
+    if (assignButton) assignButton.addEventListener('click', function () {
+      var card = document.getElementById('ctVolunteerAssignCard');
+      var matchId = card ? card.getAttribute('data-match-id') : '';
+      var emailInput = document.getElementById('ctVolunteerEmail');
+      var message = document.getElementById('ctVolunteerAssignMsg');
+      var email = emailInput ? emailInput.value.trim() : '';
+      if (!email || !matchId) {
+        if (message) message.textContent = 'Enter a volunteer email for the match just created.';
+        return;
+      }
+      if (!window.firebase || typeof window.firebase.functions !== 'function') {
+        if (message) message.textContent = 'Firebase is not configured. Follow SETUP.md to enable Volunteer Host assignments.';
+        return;
+      }
+      assignButton.disabled = true;
+      window.firebase.app().functions('asia-south1').httpsCallable('assignVolunteerToMatch')({ email: email, matchId: matchId })
+        .then(function () { if (message) message.textContent = 'Volunteer assigned. They can score this match after signing in.'; })
+        .catch(function (err) { if (message) message.textContent = err.message; })
+        .then(function () { assignButton.disabled = false; });
+    });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var name = document.getElementById('ctName').value.trim();
-      if (!name || !sport) {
-        alert('Enter a tournament name and pick a sport first.');
+      var teamA = document.getElementById('ctSideA').value.trim();
+      var teamB = document.getElementById('ctSideB').value.trim();
+      if (!name || !sport || !teamA || !teamB) {
+        alert('Enter a tournament name, pick a sport, and name both sides.');
         return;
       }
-      var format = 'Knockout';
-      var fmt = document.querySelector('input[name="ctFormat"]:checked');
-      if (fmt) format = fmt.value;
-      var sportCode = sport === 'badminton' ? 'BDM' : sport === 'cricket' ? 'CRI' : 'FTB';
-      var existingCount = loadJSON('ta_tournaments', []).filter(function (x) { return x.sport === sport; }).length;
-      var seq = existingCount + 1;
-      var tCode = 'AU26-' + sportCode + '-' + (seq < 10 ? '0' + seq : String(seq));
+      if (sport === 'cricket' && (!document.getElementById('ctCrOvers').value || parseInt(document.getElementById('ctCrOvers').value, 10) < 1)) {
+        alert('Enter the number of overs for the cricket match.');
+        return;
+      }
+      if (sport === 'football' && (!document.getElementById('ctFbDuration').value || parseInt(document.getElementById('ctFbDuration').value, 10) < 10)) {
+        alert('Enter a football match duration of at least 10 minutes.');
+        return;
+      }
+      var saved = loadJSON('ta_tournaments', []);
+      if (!canCreateTournament(sport, saved)) {
+        if (limitNote) {
+          limitNote.classList.remove('hidden');
+          limitNote.textContent = 'A tournament already exists for ' + sport + '. Only one is allowed per sport.';
+        }
+        if (createButton) createButton.disabled = true;
+        return;
+      }
+      var tCode = nextTournamentCode(sport, saved);
       var t = {
-        id: 't' + Date.now(),
+        id: uniqueTournamentId(saved),
         code: tCode,
         sport: sport,
         name: name,
-        format: format,
+        format: 'Single match',
+        teamA: teamA,
+        teamB: teamB,
         fee: document.getElementById('ctFee').value.trim(),
         venue: document.getElementById('ctVenue').value.trim(),
         dates: document.getElementById('ctDates').value,
         formLink: document.getElementById('ctFormLink').value.trim(),
-        status: 'Registrations open',
+        status: 'upcoming',
         createdAt: new Date().toISOString()
       };
       if (sport === 'badminton') {
         t.categories = document.getElementById('ctBmCats').value;
-        t.players = document.getElementById('ctBmPlayers').value;
-        t.courts = document.getElementById('ctBmCourts').value;
+        t.court = document.getElementById('ctBmCourt').value.trim();
       } else if (sport === 'cricket') {
-        t.teams = document.getElementById('ctCrTeams').value;
-        t.playersPerTeam = document.getElementById('ctCrPlayers').value;
-        t.overs = document.getElementById('ctCrOvers').value;
+        t.overs = document.getElementById('ctCrOvers').value.trim();
       } else {
-        t.teams = document.getElementById('ctFbTeams').value;
         t.side = document.getElementById('ctFbSide').value;
         t.duration = document.getElementById('ctFbDuration').value;
       }
-      var saved = loadJSON('ta_tournaments', []);
       saved.push(t);
       saveJSON('ta_tournaments', saved);
       var fixtures = generateFixtures(t);
@@ -1151,10 +1515,15 @@
       var done = document.getElementById('ctDone');
       var doneText = document.getElementById('ctDoneText');
       var doneLink = document.getElementById('ctDoneLink');
-      doneText.textContent = 'Tournament created: ' + name + '. Tournament ID: ' + tCode + '. Players join with this ID. It is now listed on the ' + sport + ' tournaments page, and ' + fixtures.length + ' fixture' + (fixtures.length === 1 ? '' : 's') + ' were generated on the ' + sport + ' fixtures page.';
+      doneText.textContent = 'Tournament created: ' + name + '. Tournament ID: ' + tCode + '. One upcoming match was created for ' + teamA + ' vs ' + teamB + '.';
       doneLink.href = sport + '-tournaments.html';
       doneLink.textContent = 'View ' + sport + ' tournaments';
       done.classList.remove('hidden');
+      var assignCard = document.getElementById('ctVolunteerAssignCard');
+      if (assignCard && fixtures[0]) {
+        assignCard.setAttribute('data-match-id', fixtures[0].id);
+        assignCard.classList.remove('hidden');
+      }
       form.classList.add('hidden');
       window.scrollTo(0, 0);
     });
@@ -1219,38 +1588,32 @@
     var sport = page ? page.getAttribute('data-sport') : '';
     var saved = loadJSON('ta_tournaments', []);
     var mine = saved.filter(function (t) { return t.sport === sport; });
-    /* Winner banner for the one example tournament on this page. */
+    var empty = document.getElementById('emptyTournaments');
     var winnerBox = document.getElementById('tournamentWinner');
-    var exampleName = sport === 'badminton' ? BM_TOURNAMENT : sport === 'cricket' ? CR_TOURNAMENT : FB_TOURNAMENT;
-    var w = winnerForTournament(exampleName);
-    if (winnerBox) {
-      if (w) { winnerBox.classList.remove('hidden'); winnerBox.textContent = 'Winner announced: ' + w.winner + ' (' + exampleName + ').'; }
-      else winnerBox.classList.add('hidden');
+    if (winnerBox) winnerBox.classList.add('hidden');
+    if (!mine.length) {
+      if (empty) empty.classList.remove('hidden');
+      return;
     }
-    /* Registration count for the example tournament. */
-    var exList = document.getElementById('exampleRegList');
-    if (exList) exList.innerHTML = regCountHtml(exampleName);
-    /* Teams for the example tournament. */
-    var exTeams = document.getElementById('exampleTeams');
-    if (exTeams) exTeams.innerHTML = teamsHtml(tournamentCodeForName(exampleName));
-    if (!mine.length) return;
+    if (empty) empty.classList.add('hidden');
     box.classList.remove('hidden');
     box.innerHTML = '';
     mine.forEach(function (t) {
       var div = document.createElement('div');
       div.className = 'card';
       var detail = '';
-      if (t.sport === 'badminton') detail = 'Badminton, ' + t.categories + ', ' + t.format + ', ' + t.courts + ' courts, ' + t.players + ' players';
-      else if (t.sport === 'cricket') detail = 'Cricket, ' + t.teams + ' teams, ' + t.playersPerTeam + ' players per team, ' + t.overs + ' overs, ' + t.format;
-      else detail = 'Football, ' + t.teams + ' teams, ' + t.side + ', ' + t.duration + ' min, ' + t.format;
+      if (t.sport === 'badminton') detail = 'Badminton, ' + esc(t.categories || 'Singles or doubles');
+      else if (t.sport === 'cricket') detail = 'Cricket' + (t.overs ? ', ' + esc(t.overs) + ' overs' : '');
+      else detail = 'Football' + (t.side ? ', ' + esc(t.side) : '') + (t.duration ? ', ' + esc(t.duration) + ' minutes' : '');
       var tw = winnerForTournament(t.name);
       var winnerLine = tw ? '<p><strong>Winner announced: ' + esc(tw.winner) + '</strong></p>' : '';
-      var formLink = t.formLink ? '<p><a href="' + esc(t.formLink) + '">Register on Google Forms</a></p>' : '<p class="meta">Google Forms link not added yet.</p>';
-      div.innerHTML = '<div class="row-main"><h3>' + esc(t.name) + '</h3><p>' + esc(detail) + '</p><p>' + esc(t.dates || '') + ' ' + esc(t.venue || '') + ' Entry Rs ' + esc(t.fee || '') + '</p><p>Tournament ID: <strong>' + esc(t.code || '') + '</strong>. Players join with this ID.</p></div>' +
-        '<span class="tag">JUST CREATED</span>' + winnerLine + formLink +
+      var formLink = t.formLink ? '<p><a href="' + esc(t.formLink) + '" target="_blank" rel="noopener">Player registration form</a></p>' : '';
+      var details = [t.dates, t.venue, t.fee ? 'Entry fee Rs ' + t.fee : ''].filter(Boolean).join(' · ');
+      div.innerHTML = '<div class="row-main"><h3>' + esc(t.name) + '</h3><p>' + detail + '</p><p>' + esc(t.teamA) + ' vs ' + esc(t.teamB) + '</p>' + (details ? '<p>' + esc(details) + '</p>' : '') + '<p>Tournament ID: <strong>' + esc(t.code || '') + '</strong>.</p></div>' +
+        '<span class="tag">UPCOMING</span>' + winnerLine + formLink +
         '<div class="reg-list">' + regCountHtml(t.name) + '</div>' +
         '<div class="team-list">' + teamsHtml(t.code || '') + '</div>' +
-        regFormHtml(t.name, t.sport, t.fee);
+        '<a class="btn btn-secondary" href="' + esc(t.sport) + '-fixtures.html">View the upcoming match</a>';
       box.appendChild(div);
     });
   }
@@ -1264,15 +1627,14 @@
     var sport = page ? page.getAttribute('data-sport') : '';
     var all = loadJSON('ta_fixtures', []);
     var mine = all.filter(function (f) { return f.sport === sport; });
-    /* Winner line under the one example fixture. */
+    var empty = document.getElementById('emptyFixtures');
     var fw = document.getElementById('fixtureWinner');
-    var exampleName = sport === 'badminton' ? BM_TOURNAMENT : sport === 'cricket' ? CR_TOURNAMENT : FB_TOURNAMENT;
-    var w = winnerForTournament(exampleName);
-    if (fw) {
-      if (w) { fw.classList.remove('hidden'); fw.textContent = 'Winner announced: ' + w.winner + '.'; }
-      else fw.classList.add('hidden');
+    if (fw) fw.classList.add('hidden');
+    if (!mine.length) {
+      if (empty) empty.classList.remove('hidden');
+      return;
     }
-    if (!mine.length) return;
+    if (empty) empty.classList.add('hidden');
     box.innerHTML = '';
     var livePage = sport + '-live.html';
     var changed = false;
@@ -1284,11 +1646,14 @@
       a.setAttribute('data-sport', sport);
       a.setAttribute('data-match-id', f.id);
       a.setAttribute('data-match-code', f.code);
-      var when = (f.date || 'Date to be announced') + (f.time ? ', ' + f.time : '');
-      var place = (f.court ? f.court + ', ' : '') + (f.venue || '');
-      a.innerHTML = '<div class="row-time">' + esc(f.status.toUpperCase()) + '</div>' +
-        '<div class="row-main"><h3>' + esc(f.label || '') + '</h3><p>' + esc(f.title) + '</p><p>' + esc(when) + ', ' + esc(place) + '</p><p>' + esc(f.tournament) + '</p><p>Match code: <strong>' + esc(f.code) + '</strong>. The scorer enters this code on the live match page to score.</p></div>' +
-        '<span class="tag">' + esc(f.status.toUpperCase()) + '</span>';
+      var when = [f.date, f.time].filter(Boolean).join(', ') || 'Date and time to be announced';
+      var place = [f.court, f.venue].filter(Boolean).join(', ') || 'Venue to be announced';
+      var savedStatus = loadJSON('ta_match_status_' + f.id, '');
+      var status = savedStatus === 'finished' || f.status === 'finished' ? 'FINISHED' :
+        (savedStatus === 'live' || f.started ? 'LIVE' : 'UPCOMING');
+      a.innerHTML = '<div class="row-time">' + status + '</div>' +
+        '<div class="row-main"><h3>' + esc(f.label || 'Match 1') + '</h3><p>' + esc(f.teamA || 'Side A') + ' vs ' + esc(f.teamB || 'Side B') + '</p><p>' + esc(when) + ' · ' + esc(place) + '</p><p>' + esc(f.tournament) + '</p><p>Match code: <strong>' + esc(f.code) + '</strong>.</p></div>' +
+        '<span class="tag">' + status + '</span>';
       box.appendChild(a);
     });
     if (changed) saveJSON('ta_fixtures', all);
@@ -1442,7 +1807,7 @@
       e.preventDefault();
       var code = sel.value;
       var teamName = nameInput.value.trim();
-      if (!code) {
+      if (!code || !hasJoined(code)) {
         msg.classList.remove('hidden');
         msg.textContent = 'Join a tournament first, then pick it here.';
         return;
@@ -1501,7 +1866,8 @@
         saved.forEach(function (t) {
           var div = document.createElement('div');
           div.className = 'row-item';
-          div.innerHTML = '<div class="row-main"><h3>' + esc(t.name) + '</h3><p>' + esc(t.sport) + ', ' + esc(t.format) + ', Entry Rs ' + esc(t.fee || '') + '</p></div><span class="tag">JUST CREATED</span>';
+          var details = [t.sport, t.format, t.teamA && t.teamB ? t.teamA + ' vs ' + t.teamB : '', t.fee ? 'Entry Rs ' + t.fee : ''].filter(Boolean).join(' · ');
+          div.innerHTML = '<div class="row-main"><h3>' + esc(t.name) + '</h3><p>' + esc(details) + '</p></div><span class="tag">UPCOMING</span>';
           box.appendChild(div);
           var row = document.createElement('div');
           row.className = 'btn-row';
@@ -1531,4 +1897,17 @@
     }
   }
   homeInit();
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      TAAuth: window.TAAuth,
+      canScore: canScore,
+      currentMatch: currentMatch,
+      generateFixtures: generateFixtures,
+      nextTournamentCode: nextTournamentCode,
+      canCreateTournament: canCreateTournament,
+      uniqueTournamentId: uniqueTournamentId,
+      findTournamentByCode: findTournamentByCode
+    };
+  }
 })();

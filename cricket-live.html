@@ -13,7 +13,7 @@
 <title>Cricket Live, Do4You</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div class="header-inner">
     <a class="brand" href="index.html"> Do4You</a>
     <button class="menu-btn" id="menuBtn" type="button">Menu</button>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   </div>
   <nav class="site-nav" id="siteNav">
     <a href="index.html">Home</a>
@@ -51,15 +52,16 @@
 
 <main class="page">
   <div class="page-head">
-    <p class="eyebrow"><span class="dot"></span>Live, Vizag T20 Cup, AU Ground, 10 overs</p>
-    <h1>AU Warriors vs Beach Road Blasters</h1>
-    <p class="meta">Beach Road Blasters batting. Tap each ball to score.</p>
+    <p class="eyebrow" id="crMatchStatus">Upcoming</p>
+    <h1 id="crMatchTitle">Match not started</h1>
+    <p class="meta" id="crMatchContext">Create a tournament to schedule the first match.</p>
   </div>
+  <p class="note" id="crMatchPending">No match is scheduled yet. <a href="create-tournament.html">Create a tournament</a> to add one.</p>
 
   <div class="card">
-    <p class="meta">Batting, Beach Road Blasters</p>
-    <p><span class="big-score" id="crScore" style="text-align:left">86/3</span> <span class="meta" id="crOvers">(7.2 ov)</span></p>
-    <p class="meta"><span id="crCrr">CRR 11.7</span> &middot; <span id="crNeed">Beach Road Blasters need 44 off 16 balls. Target 130.</span></p>
+    <p class="meta" id="crBattingTitle">Batting and bowling</p>
+    <p><span class="big-score" id="crScore" style="text-align:left">0/0</span> <span class="meta" id="crOvers">(0.0 ov)</span></p>
+    <p class="meta"><span id="crCrr">CRR 0.0</span> &middot; <span id="crNeed">Match not started</span></p>
     <div class="anim-stage" id="crAnimStage" aria-hidden="true">
       <svg class="anim-svg" viewBox="0 0 360 96" role="img" aria-label="Cricket shot animation">
         <line x1="8" y1="84" x2="352" y2="84" stroke="#1D1D1F" stroke-width="2"></line>
@@ -78,14 +80,14 @@
           <line x1="307" y1="44" x2="319" y2="44"></line>
         </g>
         <rect x="268" y="8" width="84" height="30" rx="6" fill="#0071E3"></rect>
-        <text id="crBoardText" x="310" y="29" fill="#FFFFFF" font-size="16" font-weight="800" text-anchor="middle">+4</text>
+        <text id="crBoardText" x="310" y="29" fill="#FFFFFF" font-size="16" font-weight="800" text-anchor="middle">+1</text>
       </svg>
     </div>
   </div>
 
   <div class="card code-box scorer-only" id="crCodeBox">
     <h3>Score this match</h3>
-    <p class="meta code-shown">Match code: <strong id="crCodeShown">2233</strong>. The code is also on the fixtures page. Enter it below to unlock scoring.</p>
+    <p class="meta code-shown">Match code: <strong id="crCodeShown"></strong>. Enter the code shown on the fixture to unlock scoring.</p>
     <label for="crCodeInput">Match code</label>
     <input type="text" id="crCodeInput" inputmode="numeric" placeholder="Enter the 4-digit code" autocomplete="off">
     <div class="btn-row"><button type="button" class="btn" id="crCodeBtn">Unlock scoring</button></div>
@@ -107,7 +109,7 @@
       <button type="button" class="btn btn-secondary" id="crFinish">Finish match</button>
     </div>
   </div>
-  <p class="note hidden" id="watchNote">You are watching as a Player. Log in as Admin / Scorer to score this match.</p>
+  <p class="note hidden" id="watchNote">Players can watch. Only the Main Admin or an assigned Volunteer Host can score.</p>
 
   <div class="card">
     <h3>Ball by ball</h3>
@@ -115,7 +117,7 @@
   </div>
 
   <div class="card">
-    <h3>Batting, Beach Road Blasters</h3>
+    <h3>Batting scorecard</h3>
     <table class="score-table">
       <thead>
         <tr><th>Batter</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr>
@@ -134,12 +136,12 @@
   <div class="success-box hidden" id="crWinnerBanner"></div>
 
   <div class="card topadmin-only hidden" id="crAnnounce">
-    <h3>Announce the winner, Top Admin only</h3>
+    <h3>Announce the winner, Main Admin only</h3>
     <p class="meta">Shown after the match is finished. The winner shows on this match page, the fixtures page and the tournament page, and updates the points table.</p>
     <label for="crWinnerSelect">Winner</label>
     <select id="crWinnerSelect">
-      <option value="AU Warriors">AU Warriors</option>
-      <option value="Beach Road Blasters">Beach Road Blasters</option>
+      <option value="Side A">Side A</option>
+      <option value="Side B">Side B</option>
     </select>
     <div class="btn-row">
       <button type="button" class="btn" id="crAnnounceBtn">Announce winner</button>
@@ -158,7 +160,11 @@
   </div>
 </main>
 
-<footer>Scores, tournaments, fixtures, registrations and winners are saved on this device. Live sync across phones needs a Firebase project, see sync.js.</footer>
+<footer>Tournament data is stored in this browser. Cross-device live scoring needs Firebase setup.</footer>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-functions-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
