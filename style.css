@@ -626,3 +626,16 @@ footer{max-width:1040px;margin:0 auto}
 .player-card.serving{background:linear-gradient(180deg,#EFF6FF,#fff)}
 .tag-live{background:#FDECEA}.tag-open{background:#EAF6EC}
 @media(max-width:640px){.page-head{padding:24px 20px;border-radius:20px}}
+
+/* Full gradient background, no logo. */
+body{background:linear-gradient(160deg,#07111F 0%,#0B2A4A 42%,#063B2E 100%);color:#fff;min-height:100vh}
+.site-header{background:rgba(7,17,31,.72);border-bottom-color:rgba(255,255,255,.12);backdrop-filter:blur(16px)}
+.brand,.site-nav a,.site-nav summary{color:#fff}.menu-btn{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.18)}
+.page-head{background:transparent;padding:18px 0 6px}
+.card,.row-item,.player-card,.empty,.success-box{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#fff}
+.card p,.row-main p,.lead,.meta,footer{color:#D7E3F4}
+.row-main h3,a.row-item .row-main h3{color:#fff}
+.btn-secondary{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)}
+input[type="text"],input[type="number"],input[type="date"],input[type="url"],input[type="password"],select,textarea{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)}
+footer{border-top-color:rgba(255,255,255,.12)}
+.logo-card,.brand-mark{display:none!important}
